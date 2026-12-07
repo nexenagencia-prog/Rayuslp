@@ -22,16 +22,6 @@ module.exports=async function(req,res){
  if(String(p.id)!==id||p.external_reference!==ref||Number(p.transaction_amount)!==AMOUNT||p.currency_id!=='BRL'||p.payment_method_id!=='pix')return res.status(409).json({error:'Pagamento incompatível.'});
  return res.status(200).json({status:p.status});
  }
- if(b.action!=='create')return res.status(400).json({error:'Solicitação inválida.'});
- const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
- const docType=b.docType==='CNPJ'?'CNPJ':'CPF';const doc=String(b.document||'').replace(/\D/g,'');
- if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||doc.length!==(docType==='CPF'?11:14)||!validUUID(b.attempt))return res.status(400).json({error:'Confira o e-mail, o documento e tente novamente.'});
- const reference=PREFIX+b.attempt;
- const response=await fetch('https://api.mercadopago.com/v1/payments',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Idempotency-Key':b.attempt},body:JSON.stringify({transaction_amount:AMOUNT,description:'RAYUS Start - 30 dias',payment_method_id:'pix',external_reference:reference,payer:{email,identification:{type:docType,number:doc}}}),signal:AbortSignal.timeout(15000)});
- const p=await response.json();
- if(!response.ok){console.warn('Mercado Pago Pix create failed',response.status,typeof p.error==='string'?p.error:'unknown');return res.status(response.status===400?400:502).json({error:response.status===400?'O Mercado Pago não aceitou os dados informados. Confira seus dados ou tente mais tarde.':'Não foi possível gerar o Pix agora. Tente novamente.'})}
- const data=p.point_of_interaction?.transaction_data;
- if(!p.id||!data?.qr_code||!data?.qr_code_base64||p.external_reference!==reference||Number(p.transaction_amount)!==AMOUNT)return res.status(502).json({error:'O Mercado Pago não retornou um Pix válido. Tente novamente.'});
- return res.status(200).json({id:String(p.id),reference,proof:sign(token,String(p.id),reference),qr:data.qr_code,image:data.qr_code_base64,status:p.status,expires:p.date_of_expiration||null});
+ return res.status(410).json({error:'Use o checkout integrado à sua conta RAYUS.',checkout:'https://rayus.space/?checkout=1'});
  }catch(e){return res.status(502).json({error:'Não foi possível concluir a solicitação. Tente novamente.'})}
 };
