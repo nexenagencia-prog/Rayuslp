@@ -13,8 +13,24 @@ const params=new URLSearchParams(location.search);
 const utms=Object.fromEntries([...params].filter(([k,v])=>/^utm_(source|medium|campaign|term|content)$/.test(k)&&/^[\w.-]{1,60}$/.test(v)&&!/[0-9]{6}/.test(v)));
 const visit=get('visit',crypto.randomUUID());
 set('visit',visit);
+const review=location.hostname.endsWith('.vercel.app');
+if(review){
+ const note=node('small','Versão de revisão · Compras e inscrições desativadas.');
+ $('.hero>div').append(note);
+ $('#join').disabled=true;
+ $('#join').after(node('small','Inscrições desativadas nesta revisão.'));
+ $('#privacy').hidden=true;
+ $('#search button').textContent='Ver amostra de estética';
+ $('#search small').textContent='Nesta revisão, a busca ao vivo está desativada. Explore a amostra de estética em Canoas e Porto Alegre.';
+}
 const endpoint='https://rayus.space/api/prospect?landing=1';
 async function api(mode,body={}){
+ if(review){
+  if(mode!=='plans')throw Error('review');
+  const prices=await fetch('/api/review');
+  if(!prices.ok)throw Error('review');
+  return prices.json();
+ }
  const r=await fetch(endpoint,{method:'POST',credentials:'omit',referrerPolicy:'origin',keepalive:mode==='event',signal:AbortSignal.timeout(mode==='preview'?56000:10000),body:JSON.stringify({mode,...body})});
  if(!r.ok)throw Error(String(r.status));
  return r.json();
@@ -29,7 +45,7 @@ const view=()=>eventLog('lp_view',{origem:utms.utm_source||'direta'},true);
 view();
 $('#privacy').onclick=()=>$('dialog').showModal();
 $('dialog').onclose=()=>{set('metrics',$('dialog').returnValue==='yes'?'yes':'no');view()};
-if(!get('metrics','')){
+if(!review&&!get('metrics','')){
  const ask=node('div',null,'row consent');
  ask.append(node('small','Permitir análise de uso para melhorar a Rayus?'));
  for(const [label,key] of [['Permitir','yes'],['Recusar','no']])ask.append(action(label,()=>{set('metrics',key);ask.remove();view()}));
@@ -151,6 +167,7 @@ const context=()=>({profissao:job.value.trim(),segmento:niche.value.trim(),cidad
 $('#search').oninput=()=>{version++;results.replaceChildren();$('#search button').disabled=false};
 $('#search').onsubmit=async e=>{
  e.preventDefault();
+ if(review){location.hash='demo';return}
  const current=++version,{segmento,cidade,raio,meta}=context();
  const submit=$('#search button');
  submit.disabled=true;results.textContent='Consultando empresas…';
@@ -220,7 +237,7 @@ async function plans(){
     url.search=new URLSearchParams({...utms,plan:id,period:'annual',origem:'lp',visita:visit,medir:consent()?'1':'0'});
     url.hash=new URLSearchParams(context());link.href=url.href;
    };
-   card.replaceChildren(node('small',id==='start'?'Individual':'Equipe'),node('h3',p.name),node('p',id==='start'?'Para quem prospecta e acompanha as próprias negociações.':'Para equipes de até 5 pessoas que organizam a operação comercial.'),node('strong',cash),node('p',credit),node('small',terms),link);
+   card.replaceChildren(node('small',id==='start'?'Individual':'Equipe'),node('h3',p.name),node('p',id==='start'?'Para quem prospecta e acompanha as próprias negociações.':'Para equipes de até 5 pessoas que organizam a operação comercial.'),node('strong',cash),node('p',credit),node('small',terms),review?node('small','Contratação desativada nesta revisão.'):link);
   }
   priceAnswer.textContent=summary.join(' ');
   renewal.textContent=data.map(p=>p.name+' · '+(p.renew?'Sim':'Não')).join(' / ');
